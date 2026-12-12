@@ -1,0 +1,506 @@
+{
+ "generatedAt": "2026-12-07T23:33:22.262Z",
+ "windows": [
+  {
+   "start": "2024-12-01",
+   "end": "2025-03-31"
+  },
+  {
+   "start": "2025-12-01",
+   "end": "2026-03-31"
+  },
+  {
+   "start": "2026-12-01",
+   "end": "2026-12-05"
+  }
+ ],
+ "stations": 24,
+ "method": "Daily liquid precipitation forecast 1 and 3 days ahead (Open-Meteo Previous Runs API) at each SNOTEL station, compared with the station precipitation gauge. Ranked by equitable threat score for storm days (5 mm of water, roughly 2 to 3 in of snow): it rewards catching storms and penalizes false alarms, and unlike average error it does not favor smooth, under-forecasting models. Wet-day error is mean absolute error on days where either side reached 0.5 mm. Bias is total forecast versus total measured. Gauges undercatch snow, which affects every model equally.",
+ "leads": {
+  "day1": [
+   {
+    "id": "ncep_nbm_conus",
+    "name": "NBM",
+    "days": 5804,
+    "wetDays": 2949,
+    "maeWetMm": 3.14,
+    "biasPct": -1,
+    "ets": 0.422,
+    "caught": 0.6,
+    "falseAlarms": 0.27,
+    "etsRange": [
+     0.399,
+     0.447
+    ],
+    "coverage": 0.98,
+    "rank": 1,
+    "tiedWithBest": true
+   },
+   {
+    "id": "ncep_gfs_global",
+    "name": "GFS",
+    "days": 5804,
+    "wetDays": 2932,
+    "maeWetMm": 3.34,
+    "biasPct": -10,
+    "ets": 0.397,
+    "caught": 0.56,
+    "falseAlarms": 0.25,
+    "etsRange": [
+     0.374,
+     0.421
+    ],
+    "coverage": 0.98,
+    "rank": 2,
+    "tiedWithBest": true
+   },
+   {
+    "id": "cmc_gem_rdps",
+    "name": "GEM Regional",
+    "days": 5804,
+    "wetDays": 3083,
+    "maeWetMm": 3.56,
+    "biasPct": 11,
+    "ets": 0.396,
+    "caught": 0.59,
+    "falseAlarms": 0.3,
+    "etsRange": [
+     0.372,
+     0.419
+    ],
+    "coverage": 0.98,
+    "rank": 3,
+    "tiedWithBest": true
+   },
+   {
+    "id": "dwd_icon_global",
+    "name": "ICON",
+    "days": 5804,
+    "wetDays": 2958,
+    "maeWetMm": 3.23,
+    "biasPct": -14,
+    "ets": 0.389,
+    "caught": 0.54,
+    "falseAlarms": 0.25,
+    "etsRange": [
+     0.368,
+     0.411
+    ],
+    "coverage": 0.98,
+    "rank": 4,
+    "tiedWithBest": true
+   },
+   {
+    "id": "ecmwf_ifs",
+    "name": "ECMWF IFS",
+    "days": 3022,
+    "wetDays": 1402,
+    "maeWetMm": 2.98,
+    "biasPct": -20,
+    "ets": 0.375,
+    "caught": 0.5,
+    "falseAlarms": 0.24,
+    "etsRange": [
+     0.341,
+     0.411
+    ],
+    "coverage": 0.51,
+    "rank": 5,
+    "tiedWithBest": true
+   },
+   {
+    "id": "ecmwf_aifs025_single",
+    "name": "ECMWF AIFS",
+    "days": 3987,
+    "wetDays": 2045,
+    "maeWetMm": 2.85,
+    "biasPct": -26,
+    "ets": 0.37,
+    "caught": 0.48,
+    "falseAlarms": 0.2,
+    "etsRange": [
+     0.343,
+     0.401
+    ],
+    "coverage": 0.67,
+    "rank": 6,
+    "tiedWithBest": true
+   },
+   {
+    "id": "ncep_hrrr_conus",
+    "name": "HRRR",
+    "days": 5804,
+    "wetDays": 2688,
+    "maeWetMm": 3.82,
+    "biasPct": -7,
+    "ets": 0.364,
+    "caught": 0.54,
+    "falseAlarms": 0.3,
+    "etsRange": [
+     0.339,
+     0.387
+    ],
+    "coverage": 0.98,
+    "rank": 7,
+    "tiedWithBest": false
+   },
+   {
+    "id": "ukmo_global_deterministic_10km",
+    "name": "UKMO",
+    "days": 4976,
+    "wetDays": 2316,
+    "maeWetMm": 3.41,
+    "biasPct": -20,
+    "ets": 0.364,
+    "caught": 0.5,
+    "falseAlarms": 0.24,
+    "etsRange": [
+     0.341,
+     0.392
+    ],
+    "coverage": 0.84,
+    "rank": 8,
+    "tiedWithBest": false
+   },
+   {
+    "id": "meteofrance_arpege_world",
+    "name": "ARPEGE",
+    "days": 5804,
+    "wetDays": 3046,
+    "maeWetMm": 3.23,
+    "biasPct": -20,
+    "ets": 0.355,
+    "caught": 0.49,
+    "falseAlarms": 0.24,
+    "etsRange": [
+     0.334,
+     0.377
+    ],
+    "coverage": 0.98,
+    "rank": 9,
+    "tiedWithBest": false
+   },
+   {
+    "id": "cmc_gem_gdps",
+    "name": "GEM Global",
+    "days": 5804,
+    "wetDays": 2999,
+    "maeWetMm": 3.4,
+    "biasPct": -12,
+    "ets": 0.354,
+    "caught": 0.51,
+    "falseAlarms": 0.27,
+    "etsRange": [
+     0.331,
+     0.375
+    ],
+    "coverage": 0.98,
+    "rank": 10,
+    "tiedWithBest": false
+   },
+   {
+    "id": "cma_grapes_global",
+    "name": "CMA GRAPES",
+    "days": 5444,
+    "wetDays": 2717,
+    "maeWetMm": 3.37,
+    "biasPct": -33,
+    "ets": 0.31,
+    "caught": 0.41,
+    "falseAlarms": 0.21,
+    "etsRange": [
+     0.288,
+     0.335
+    ],
+    "coverage": 0.92,
+    "rank": 11,
+    "tiedWithBest": false
+   },
+   {
+    "id": "jma_gsm",
+    "name": "JMA GSM",
+    "days": 5670,
+    "wetDays": 2889,
+    "maeWetMm": 3.38,
+    "biasPct": -32,
+    "ets": 0.287,
+    "caught": 0.39,
+    "falseAlarms": 0.24,
+    "etsRange": [
+     0.263,
+     0.31
+    ],
+    "coverage": 0.96,
+    "rank": 12,
+    "tiedWithBest": false
+   },
+   {
+    "id": "ncep_rrfs_conus",
+    "name": "RRFS",
+    "days": 118,
+    "wetDays": 88,
+    "maeWetMm": 3.76,
+    "biasPct": -23,
+    "ets": 0.307,
+    "caught": 0.55,
+    "falseAlarms": 0.17,
+    "etsRange": [
+     0.225,
+     0.432
+    ],
+    "coverage": 0.02
+   },
+   {
+    "id": "ncep_aigfs025",
+    "name": "AIGFS",
+    "days": 1150,
+    "wetDays": 578,
+    "maeWetMm": 2.81,
+    "biasPct": -31,
+    "ets": 0.324,
+    "caught": 0.39,
+    "falseAlarms": 0.15,
+    "etsRange": [
+     0.267,
+     0.381
+    ],
+    "coverage": 0.19
+   }
+  ],
+  "day3": [
+   {
+    "id": "ecmwf_aifs025_single",
+    "name": "ECMWF AIFS",
+    "days": 3935,
+    "wetDays": 2033,
+    "maeWetMm": 3.11,
+    "biasPct": -25,
+    "ets": 0.332,
+    "caught": 0.47,
+    "falseAlarms": 0.28,
+    "etsRange": [
+     0.304,
+     0.363
+    ],
+    "coverage": 0.66,
+    "rank": 1,
+    "tiedWithBest": true
+   },
+   {
+    "id": "ncep_gfs_global",
+    "name": "GFS",
+    "days": 5804,
+    "wetDays": 3010,
+    "maeWetMm": 3.75,
+    "biasPct": -14,
+    "ets": 0.322,
+    "caught": 0.49,
+    "falseAlarms": 0.32,
+    "etsRange": [
+     0.298,
+     0.347
+    ],
+    "coverage": 0.98,
+    "rank": 2,
+    "tiedWithBest": true
+   },
+   {
+    "id": "dwd_icon_global",
+    "name": "ICON",
+    "days": 5804,
+    "wetDays": 3057,
+    "maeWetMm": 3.64,
+    "biasPct": -11,
+    "ets": 0.316,
+    "caught": 0.49,
+    "falseAlarms": 0.33,
+    "etsRange": [
+     0.293,
+     0.337
+    ],
+    "coverage": 0.98,
+    "rank": 3,
+    "tiedWithBest": true
+   },
+   {
+    "id": "ukmo_global_deterministic_10km",
+    "name": "UKMO",
+    "days": 3827,
+    "wetDays": 1721,
+    "maeWetMm": 3.64,
+    "biasPct": -18,
+    "ets": 0.316,
+    "caught": 0.47,
+    "falseAlarms": 0.33,
+    "etsRange": [
+     0.286,
+     0.345
+    ],
+    "coverage": 0.65,
+    "rank": 4,
+    "tiedWithBest": true
+   },
+   {
+    "id": "ncep_nbm_conus",
+    "name": "NBM",
+    "days": 5804,
+    "wetDays": 3157,
+    "maeWetMm": 3.5,
+    "biasPct": -16,
+    "ets": 0.299,
+    "caught": 0.48,
+    "falseAlarms": 0.36,
+    "etsRange": [
+     0.275,
+     0.319
+    ],
+    "coverage": 0.98,
+    "rank": 5,
+    "tiedWithBest": true
+   },
+   {
+    "id": "cmc_gem_gdps",
+    "name": "GEM Global",
+    "days": 5804,
+    "wetDays": 3096,
+    "maeWetMm": 3.63,
+    "biasPct": -15,
+    "ets": 0.283,
+    "caught": 0.43,
+    "falseAlarms": 0.33,
+    "etsRange": [
+     0.262,
+     0.305
+    ],
+    "coverage": 0.98,
+    "rank": 6,
+    "tiedWithBest": true
+   },
+   {
+    "id": "meteofrance_arpege_world",
+    "name": "ARPEGE",
+    "days": 5780,
+    "wetDays": 3088,
+    "maeWetMm": 3.61,
+    "biasPct": -15,
+    "ets": 0.276,
+    "caught": 0.46,
+    "falseAlarms": 0.38,
+    "etsRange": [
+     0.254,
+     0.297
+    ],
+    "coverage": 0.98,
+    "rank": 7,
+    "tiedWithBest": false
+   },
+   {
+    "id": "cma_grapes_global",
+    "name": "CMA GRAPES",
+    "days": 5208,
+    "wetDays": 2771,
+    "maeWetMm": 3.8,
+    "biasPct": -20,
+    "ets": 0.262,
+    "caught": 0.42,
+    "falseAlarms": 0.37,
+    "etsRange": [
+     0.24,
+     0.285
+    ],
+    "coverage": 0.88,
+    "rank": 8,
+    "tiedWithBest": false
+   },
+   {
+    "id": "jma_gsm",
+    "name": "JMA GSM",
+    "days": 5502,
+    "wetDays": 2907,
+    "maeWetMm": 3.65,
+    "biasPct": -28,
+    "ets": 0.232,
+    "caught": 0.35,
+    "falseAlarms": 0.34,
+    "etsRange": [
+     0.211,
+     0.252
+    ],
+    "coverage": 0.93,
+    "rank": 9,
+    "tiedWithBest": false
+   },
+   {
+    "id": "ncep_hrrr_conus",
+    "name": "HRRR",
+    "days": 0,
+    "wetDays": 0,
+    "maeWetMm": null,
+    "biasPct": null,
+    "ets": null,
+    "caught": null,
+    "falseAlarms": null,
+    "etsRange": null,
+    "coverage": 0
+   },
+   {
+    "id": "ncep_rrfs_conus",
+    "name": "RRFS",
+    "days": 0,
+    "wetDays": 0,
+    "maeWetMm": null,
+    "biasPct": null,
+    "ets": null,
+    "caught": null,
+    "falseAlarms": null,
+    "etsRange": null,
+    "coverage": 0
+   },
+   {
+    "id": "cmc_gem_rdps",
+    "name": "GEM Regional",
+    "days": 0,
+    "wetDays": 0,
+    "maeWetMm": null,
+    "biasPct": null,
+    "ets": null,
+    "caught": null,
+    "falseAlarms": null,
+    "etsRange": null,
+    "coverage": 0
+   },
+   {
+    "id": "ecmwf_ifs",
+    "name": "ECMWF IFS",
+    "days": 2854,
+    "wetDays": 1375,
+    "maeWetMm": 3.45,
+    "biasPct": -22,
+    "ets": 0.339,
+    "caught": 0.49,
+    "falseAlarms": 0.3,
+    "etsRange": [
+     0.31,
+     0.372
+    ],
+    "coverage": 0.48
+   },
+   {
+    "id": "ncep_aigfs025",
+    "name": "AIGFS",
+    "days": 1006,
+    "wetDays": 566,
+    "maeWetMm": 3.35,
+    "biasPct": -28,
+    "ets": 0.236,
+    "caught": 0.33,
+    "falseAlarms": 0.28,
+    "etsRange": [
+     0.189,
+     0.293
+    ],
+    "coverage": 0.17
+   }
+  ]
+ }
+}
