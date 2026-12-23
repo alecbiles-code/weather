@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOUR, integrate, dailyTotal, rangeTotals, dayBounds, zonedEpoch, sumComplete, normalizeForecast, normalizeModels, spreadStats, rangeSpread, kucheraSLR, slrEstimate, binIndex, horizon, measuredDay, qualityLabel, parseCSV, dailyPick, waterYearStart, seasonSnow, percentileRank,
   parseProviderDate, bulletinWindow, parseStationData, analysisByDate, boardByDate, withRetry, retryableStatus, request, parseRoute, SNOTEL_SNOW_RATIO, SNOTEL_WATER_MAX_F, FORECAST_SNOW_RATIO,
-  containsPoint, httpUrl} from '../core.js';
+  containsPoint, httpUrl, modelDays, forecastTrend, runDayBefore} from '../core.js';
 import {parseValue, classify, nearestBoard, lastReports, miles} from '../scripts/build-boards.mjs';
-import {LOCS} from '../locations.js';
+import {LOCS, MODELS, TREND_MODELS} from '../locations.js';
 
 const hoursFrom = (start, values) => values.map((snow, i) => ({t: start + (i + 1) * HOUR, snow}));
 
@@ -412,3 +412,37 @@ test('feed links are used only when they are http(s)', () => {
   assert.equal(httpUrl('data:text/html,hi', home), home);
   assert.equal(httpUrl(undefined, home), home);
 });
+
+/* ---- The 24-hour trend ---- */
+test('model days keep incomplete days null', () => {
+  const [a] = dayBounds('2026-12-23'), hours = Array.from({length: 30}, (_, i) => ({t: a + (i + 1) * HOUR, snow: 0.5}));
+  assert.deepEqual(modelDays({m: hours, gone: null}, ['2026-12-23', '2026-12-24']), {m: [12, null]});
+});
+const run = (start, models) => ({start, models});
+const five = v => Array(10).fill(v), DATES = ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'];
+test('trend compares the same calendar dates, not the same positions', () => {
+  const then = run('2026-12-22', {a: [9, ...five(1)], b: [9, ...five(1)], c: [9, ...five(1)]}); // the extra 9 cm fell on the 22nd
+  assert.deepEqual(forecastTrend(run('2026-12-23', {a: five(1), b: five(1), c: five(1)}), then, DATES), {dir: 'steady', now: 5, then: 5, delta: 0, n: 3, up: 0, down: 0});
+  const up = forecastTrend(run('2026-12-23', {a: five(2), b: five(2), c: five(1)}), then, DATES);
+  assert.equal(up.dir, 'up'); assert.equal(up.up, 2); assert.equal(up.down, 0);
+  assert.equal(forecastTrend(run('2026-12-23', {a: five(0), b: five(0), c: five(1)}), then, DATES).dir, 'down');
+});
+test('trend ignores a model missing from either run, and is null without enough models or history', () => {
+  const then = run('2026-12-22', {a: five(1), b: five(1), c: five(1), d: five(50)});
+  assert.equal(forecastTrend(run('2026-12-23', {a: five(1), b: five(1), c: five(1), d: five(null)}), then, DATES).dir, 'steady');
+  assert.equal(forecastTrend(run('2026-12-23', {a: five(1), b: five(1)}), then, DATES), null);
+  assert.equal(forecastTrend(run('2026-12-23', {a: five(1)}), null, DATES), null);
+});
+test('trend calls small changes steady', () => {
+  const then = run('2026-12-23', {a: five(10), b: five(10), c: five(10)}); // 50 cm in 5 days
+  assert.equal(forecastTrend(run('2026-12-23', {a: five(10.8), b: five(10.8), c: five(10.8)}), then, DATES).dir, 'steady'); // +4 cm is 7%
+  assert.equal(forecastTrend(run('2026-12-23', {a: five(11.2), b: five(11.2), c: five(11.2)}), then, DATES).dir, 'up');
+});
+test('the run a day before is the one closest to 24 h back, 16 to 32 h', () => {
+  const at = Date.parse('2026-12-23T18:00:00Z'), r = h => ({at: new Date(at - h * HOUR).toISOString()});
+  const runs = [r(33), r(29), r(22), r(10), r(0)];
+  assert.equal(runDayBefore(runs, at), runs[2]);
+  assert.equal(runDayBefore([r(33), r(10), r(0)], at), null);
+  assert.equal(runDayBefore(undefined, at), null);
+});
+test('trend members are all known models', () => { for (const id of TREND_MODELS) assert.ok(MODELS.some(m => m.id === id), id); });
