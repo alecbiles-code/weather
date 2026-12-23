@@ -218,6 +218,34 @@ export function rangeSpread(seriesList, startDate, edges) {
   return edges.slice(1).map((_, i) => spreadStats(totals.map(t => t[i])));
 }
 
+/** Each model's calendar-day totals in cm, {id: [one per date, null when incomplete]}: the shape forecast-history.json stores. */
+export function modelDays(series, dates) {
+  return Object.fromEntries(Object.entries(series || {}).filter(([, h]) => h).map(([id, h]) => [id, dates.map(d => round(dailyTotal(h, d), 2))]));
+}
+
+/* ---- Trend: did the models raise or lower the same days' snow since about 24 hours ago? ---- */
+export const TREND_MIN_MODELS = 3;
+const TREND_MIN_CM = 1.27, TREND_MIN_SHARE = 0.1; // a change under 0.5 in, or under 10% of the total, is called steady
+/** The saved run closest to 24 h before `at`, if one lies 16 to 32 h back (GitHub delays or skips scheduled runs); else null. */
+export function runDayBefore(runs, at) {
+  const off = r => Math.abs(at - Date.parse(r.at) - 24 * HOUR);
+  return (Array.isArray(runs) ? runs : []).filter(r => off(r) <= 8 * HOUR).sort((a, b) => off(a) - off(b))[0] || null;
+}
+/**
+ * Change in the forecast for `dates` between two {start, models: {id: [cm per day from start]}} runs. Only models
+ * with every date in both runs count, so a model dropping out never looks like a trend. null: not comparable.
+ */
+export function forecastTrend(now, then, dates) {
+  const total = (run, id) => sumComplete(dates.map(d => run.models[id]?.[Math.round((Date.parse(d) - Date.parse(run.start)) / 86400000)] ?? null));
+  if (!now?.models || !then?.models || !dates.length) return null;
+  const pairs = Object.keys(now.models).map(id => ({id, now: total(now, id), then: total(then, id)})).filter(p => finite(p.now) && finite(p.then));
+  if (pairs.length < TREND_MIN_MODELS) return null;
+  const mean = k => pairs.reduce((s, p) => s + p[k], 0) / pairs.length, a = mean('then'), b = mean('now'), delta = b - a;
+  const moved = Math.abs(delta) >= Math.max(TREND_MIN_CM, TREND_MIN_SHARE * Math.max(a, b)) - 1e-9;
+  return {dir: !moved ? 'steady' : delta > 0 ? 'up' : 'down', now: b, then: a, delta, n: pairs.length,
+    up: pairs.filter(p => p.now - p.then >= 0.254).length, down: pairs.filter(p => p.then - p.now >= 0.254).length};
+}
+
 /* ---- Snow-to-liquid estimate (labeled estimate, never an observation). ----
  * Forecast snow is snow water at FORECAST_SNOW_RATIO, so the water is recovered exactly.
  * Kuchera-style ratio from the warmest temperature between the 2 m point and 500 hPa:

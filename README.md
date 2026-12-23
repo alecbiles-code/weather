@@ -14,9 +14,10 @@ Static files, no build step, no backend, no API keys.
 2. `core.js`: pure logic (time zones, accumulation, measured snow, quality, CSV, daily picks). No DOM.
 3. `locations.js`: the 32 locations, webcam links, and the model list. Shared by the site and the scripts.
 4. `app.js`: data loading, routing, the homepage, location pages, map controls, and the Methods page.
+   `modern.js` and `modern.css`: Modern Mode, a second look for the same data. They load nothing themselves.
 5. `retro.js`: Start menu, ticker, sparkles, Skier of the Day, Fun Fact, and the guestbook.
 6. `map.js`: the 3D map, loaded only when the map opens.
-7. `data/`: lists you can edit (`skiers.csv`, `facts.csv`, `guestbook.json`) and generated data (`grid.json`, `model-ranking.json`, `snowpack-history.json`).
+7. `data/`: lists you can edit (`skiers.csv`, `facts.csv`, `guestbook.json`) and generated data (`grid.json`, `model-ranking.json`, `snowpack-history.json`, `forecast-history.json`).
 8. `scripts/` and `.github/workflows/data.yml`: the scheduled job. It rebuilds `data/grid.json` and `data/snowpack-history.json` every 6 hours and `data/model-ranking.json` weekly.
 
 ## Editing the fun stuff
@@ -39,6 +40,7 @@ python3 -m http.server 8765 --directory /tmp/site
 
 ```sh
 node --test test/core.test.mjs
+node scripts/build-history.mjs   # a few seconds; saves today's forecast for the 24-hour trend
 node scripts/build-grid.mjs      # about 5 minutes; Open-Meteo free-tier friendly
 node scripts/rank-models.mjs     # about 2 minutes
 node scripts/build-snowpack.mjs  # about 1 minute; SNOTEL history for the percentile rankings

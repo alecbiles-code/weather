@@ -2,7 +2,7 @@
 // Coordinates and elevations are carried over unchanged from Powcast v2.
 const ORIGINAL_LOCATIONS = [
   {name:'Vail',lat:39.6403,lon:-106.3742,elev:11570,region:'Central',kind:'resort',snotel:'842:CO:SNTL',acres:5289,vertical:3450,base:8120,top:11570,lifts:31,avgSnow:354},
-  {name:'Beaver Creek',lat:39.6042,lon:-106.5165,elev:11440,region:'Central',kind:'resort',snotel:'1041:CO:SNTL',acres:1832,vertical:3340,base:8100,top:11440,lifts:24,avgSnow:325},
+  {name:'Beaver Creek',lat:39.6042,lon:-106.5165,elev:11440,region:'Central',kind:'resort',snotel:'1040:CO:SNTL',acres:1832,vertical:3340,base:8100,top:11440,lifts:24,avgSnow:325},
   {name:'Breckenridge',lat:39.4817,lon:-106.0384,elev:12998,region:'Central',kind:'resort',snotel:'415:CO:SNTL',acres:2908,vertical:3398,base:9600,top:12998,lifts:35,avgSnow:366},
   {name:'Keystone',lat:39.6069,lon:-105.9439,elev:12408,region:'Central',kind:'resort',snotel:'505:CO:SNTL',acres:3148,vertical:3128,base:9280,top:12408,lifts:20,avgSnow:235},
   {name:'Copper Mountain',lat:39.5022,lon:-106.1511,elev:12313,region:'Central',kind:'resort',snotel:'415:CO:SNTL',acres:2507,vertical:2601,base:9712,top:12313,lifts:24,avgSnow:282},
@@ -106,7 +106,7 @@ export const MODELS = [
   {id: 'ncep_hrrr_conus', km: 3, name: 'HRRR', org: 'NOAA', kind: 'High-res regional', note: '3 km, about 48 h', about: "NOAA's 3 km model, rerun every hour. Sees individual ridges and storm timing best, but only 2 days out."},
   {id: 'ncep_rrfs_conus', km: 3, name: 'RRFS', org: 'NOAA', kind: 'High-res regional', note: '3 km, 84 h', about: "NOAA's new 3 km model, operational since November 2026, replacing the NAM. Similar detail to HRRR, 3.5 days out."},
   {id: 'cmc_gem_rdps', km: 10, name: 'GEM Regional', org: 'Environment Canada', kind: 'Regional', note: 'RDPS, about 3.5 days', about: "Canada's regional model. Mid-resolution view of the next 3 to 4 days."},
-  {id: 'ncep_nbm_conus', km: 2.5, name: 'NBM', org: 'NOAA', kind: 'Statistical blend', note: 'National Blend of Models, 2.5 km', about: "NOAA's blend of many models with bias correction; the National Weather Service's starting point. Its snowfall uses variable snow ratios, so it often reads higher."},
+  {id: 'ncep_nbm_conus', km: 2.5, name: 'NBM', org: 'NOAA', kind: 'Statistical blend', note: 'National Blend of Models, 2.5 km', about: "NOAA's blend of many models with bias correction; the National Weather Service's starting point."},
   {id: 'ncep_gfs_global', km: 13, name: 'GFS', org: 'NOAA', kind: 'Global', note: '16 days', about: "NOAA's flagship global model. The workhorse for days 3 to 16."},
   {id: 'ecmwf_ifs', km: 9, name: 'ECMWF IFS', org: 'ECMWF', kind: 'Global', note: 'HRES 9 km, 15 days', about: "The European model at 9 km. Usually the most accurate global model in published verification."},
   {id: 'ecmwf_aifs025_single', km: 28, name: 'ECMWF AIFS', org: 'ECMWF', kind: 'Global AI', note: 'Machine-learning model, 0.25°', about: "ECMWF's machine-learning model, trained on decades of its own analyses."},
@@ -118,3 +118,5 @@ export const MODELS = [
   {id: 'cma_grapes_global', km: 15, name: 'CMA GRAPES', org: 'China Meteorological Administration', kind: 'Global', note: 'About 5 days', about: "China's global model, about 5 days out."},
   {id: 'ncep_aigfs025', km: 25, name: 'AIGFS', org: 'NOAA', kind: 'Global AI', note: 'Machine-learning GFS, 0.25°, 16 days', about: "NOAA's machine-learning version of GFS."},
 ];
+/** The models whose change over 24 hours is the trend, and whose spread is the model range. They do not set the forecast. */
+export const TREND_MODELS = ['ncep_gfs_global', 'ecmwf_ifs', 'ecmwf_aifs025_single', 'dwd_icon_global', 'cmc_gem_gdps', 'ukmo_global_deterministic_10km', 'ncep_nbm_conus', 'ncep_hrrr_conus', 'cmc_gem_rdps'];

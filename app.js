@@ -1,10 +1,11 @@
 // ALEC'S SNOW PAGE: static Colorado snowfall viewer. No build step, no backend, no API keys.
 import {HOUR, TZ, finite, numeric, round, localDate, shiftDate, zonedEpoch, dayBounds, bulletinWindow, request, parseRoute,
   integrate, dailyTotal, rangeTotals, sampleStat, sumComplete, normalizeForecast, normalizeModels, horizon, spreadStats, rangeSpread,
-  slrEstimate, qualityLabel, FORECAST_SNOW_RATIO, measuredDay, analysisByDate, boardByDate, parseStationData, containsPoint, binIndex, SNOW_RAMP, RADAR_RAMP,
+  slrEstimate, qualityLabel, modelDays, forecastTrend, runDayBefore, FORECAST_SNOW_RATIO, measuredDay, analysisByDate, boardByDate, parseStationData, containsPoint, binIndex, SNOW_RAMP, RADAR_RAMP,
   waterYearStart, seasonSnow, percentileRank, httpUrl, SNOTEL_SNOW_RATIO, SNOTEL_WATER_MAX_F} from './core.js';
-import {LOCS, MODELS} from './locations.js';
+import {LOCS, MODELS, TREND_MODELS} from './locations.js';
 import {esc, initChrome, setTicker, loadLists, skierHTML, factHTML, todaysSkier, todaysFact, loadGuestbook, guestbookHTML, submitGuestbook} from './retro.js';
+import {initModern, modernHome, modernResort} from './modern.js';
 
 const byId = Object.fromEntries(LOCS.map(l => [l.id, l]));
 const TRIPLETS = [...new Set(LOCS.map(l => l.snotel))];
@@ -31,6 +32,7 @@ const GEN_BASE = (() => {
   const user = location.hostname.match(/^([^.]+)\.github\.io$/)?.[1], repo = location.pathname.split('/').filter(Boolean)[0];
   return user && repo ? `https://raw.githubusercontent.com/${user}/${repo}/data/` : 'data/';
 })();
+const SNOW_HOURLY = 'snowfall_water_equivalent';
 const HOME_HOURLY = 'snowfall_water_equivalent,temperature_2m,temperature_600hPa,temperature_500hPa';
 const DETAIL_HOURLY = 'snowfall_water_equivalent,temperature_2m,temperature_600hPa,temperature_500hPa,wind_speed_10m,wind_gusts_10m,freezing_level_height,rain,weather_code';
 
@@ -45,6 +47,7 @@ function loadPrefs() {
     units: ['imperial', 'metric'].includes(p.units) ? p.units : old.units === 'metric' ? 'metric' : 'imperial',
     theme: ['light', 'dark'].includes(p.theme) ? p.theme : old.theme === 'day' ? 'light' : old.theme === 'night' ? 'dark' : null,
     favs: favs.filter(id => byId[id]),
+    mode: p.mode === 'modern' ? 'modern' : 'classic',
     anim: p.anim !== false,
     past: ['modeled', 'analysis'].includes(p.past) ? p.past : 'measured', // 'measured' = SNOTEL station estimate (key kept for saved prefs)
     migrated: true
@@ -55,8 +58,8 @@ const persist = () => writeStore(STORE, prefs);
 
 // src: per-source state (see loadSource). Each source loads, fails and falls back on its own.
 const app = {data: {}, errors: {}, busy: false, detail: {}, models: {}, snotel: {}, snotelMeta: {}, src: {},
-  bulletins: null, season: {}, snowpack: null, ranking: null, rankLead: 'day1', grid: null, boards: null, lists: {skiers: [], facts: []}, guestbook: false,
-  route: {view: 'home'}, sort: {key: 'next5', dir: -1}, show: 'resort', query: '', table: null,
+  bulletins: null, season: {}, snowpack: null, ranking: null, rankLead: 'day1', grid: null, boards: null, history: null, lists: {skiers: [], facts: []}, guestbook: false,
+  route: {view: 'home'}, sort: {key: 'next5', dir: -1}, show: 'resort', query: '', table: null, modernRange: 0,
   hires: null, map: {snowIndex: null, radarIndex: null, view3d: null, layers: {field: true, columns: true, trails: true, avalanche: false, snotel: false, freezing: false, snowfx: true, radar: false}}};
 const $ = id => document.getElementById(id);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -102,7 +105,7 @@ function safe(what, render) {
 }
 
 /* ---- Keyboard focus survives re-renders: views are rebuilt with innerHTML on every change. ---- */
-const FOCUS_KEYS = ['sort', 'show', 'table', 'past', 'fav', 'band', 'lead', 'action', 'focus'];
+const FOCUS_KEYS = ['range', 'sort', 'show', 'table', 'past', 'fav', 'band', 'lead', 'action', 'focus'];
 function focusSelector(el) {
   if (!el || el === document.body) return null;
   if (el.id) return `#${CSS.escape(el.id)}`;
@@ -123,7 +126,9 @@ function setHTML(el, html) {
   const nth = sel ? [...el.querySelectorAll(sel)].indexOf(active) : -1;
   const caret = active?.id === 'homeSearch' ? active.selectionStart : null;
   const drafts = [...el.querySelectorAll('#guestForm [name]')].map(f => [f.name, f.value]);
+  const open = [...el.querySelectorAll('details[open][id]')].map(x => x.id);
   el.innerHTML = html;
+  for (const id of open) { const x = document.getElementById(id); if (x) x.open = true; }
   for (const [name, value] of drafts) { const f = el.querySelector(`#guestForm [name="${name}"]`); if (f) f.value = value; }
   // If the control itself is gone (an unstarred row under the Favorites filter), land on a stable neighbour.
   const next = sel && (el.querySelectorAll(sel)[Math.max(0, nth)] || el.querySelector('[data-show="fav"], [data-action="show-all"]'));
@@ -179,6 +184,27 @@ function forecastQuality(d, startDate, days) {
   const est = slrEstimate(d.hours, zonedEpoch(startDate), zonedEpoch(shiftDate(startDate, days)));
   return est && est.snowCm > 0 && est.liquidMm >= 1 ? {ratio: est.ratio, label: qualityLabel(est.ratio)} : null;
 }
+
+/** The first forecast range (today and the next 4 days): the window the trend compares. */
+const trendDates = () => Array.from({length: RANGES[1]}, (_, i) => shiftDate(localDate(), i));
+/** How the models changed since about 24 h before this forecast was fetched: {dir, delta, ...}, or {none: why} when there is nothing to compare. */
+function trendFor(loc) {
+  const d = app.data[loc.id], s = src('history');
+  if (!app.history) return {none: notBuilt('history') ? 'No trend yet: the first forecast snapshot has not been saved.' : s.error ? `No trend: the forecast history could not load (${s.error}).` : 'Loading the forecast history…'};
+  if (!d?.byModel) return {none: 'No trend: the models it compares have not loaded.'};
+  const run = runDayBefore(app.history.runs, d.fetchedAt), then = run && {start: run.start, models: run.locations?.[loc.id]};
+  if (!run) return {none: 'No trend yet: it needs a forecast snapshot from about 24 hours earlier.'};
+  const t = forecastTrend(d.byModel, then, trendDates());
+  return t ? {...t, hours: Math.round((d.fetchedAt - Date.parse(run.at)) / HOUR)} : {none: 'No trend: too few models cover these 5 days in both forecasts.'};
+}
+const TREND_WORDS = {up: ['▲', 'Models trending up'], down: ['▼', 'Models trending down'], steady: ['►', 'Models holding steady']};
+function trendHTML(loc) {
+  const t = trendFor(loc);
+  if (t.none) return `<p class="trend"><span class="muted">${esc(t.none)}</span></p>`;
+  const [mark, words] = TREND_WORDS[t.dir];
+  return `<p class="trend ${t.dir}"><b><span aria-hidden="true">${mark}</span> ${words}</b> <span>${trendDetail(t)}</span></p>`;
+}
+const trendDetail = t => `Next 5 days: ${t.n} models average ${snow(Math.abs(t.delta))} ${t.delta < 0 ? 'less' : 'more'} than ${t.hours} h earlier. ${t.up} rose and ${t.down} fell.`;
 
 /* ---- Network: every request has a timeout and a bounded retry (core.js request) ---- */
 const inflight = new Map();
@@ -267,26 +293,40 @@ function forecastURL(locs, {hourly = HOME_HOURLY, band = 'point', models = null,
 const due = rec => !rec || (!rec.loading && Date.now() - (rec.at || 0) >= (rec.failed ? CONFIG.retryMs : CONFIG.cacheMs));
 
 /* ---- Homepage forecasts, cached on the device ---- */
-const COMPACT = ['snow', 'temp', 't600', 't500'];
+const COMPACT = ['snow', 'temp', 't600', 't500'], CACHE = `${STORE}-forecasts-4`;
 function restoreCache() {
-  const cached = readStore(`${STORE}-forecasts-3`, {});
+  try { localStorage.removeItem(`${STORE}-forecasts-3`); } catch { /* storage blocked */ } // the format before the trend, about half a megabyte
+  const cached = readStore(CACHE, {});
   for (const [id, d] of Object.entries(cached || {})) {
     if (!byId[id] || !finite(d?.fetchedAt) || Date.now() - d.fetchedAt > 24 * HOUR || !Array.isArray(d.h)) continue;
-    app.data[id] = {fetchedAt: d.fetchedAt, elevation: d.elevation, hours: d.h.map(([t, ...v]) => Object.fromEntries([['t', t], ...COMPACT.map((k, i) => [k, v[i]])]))};
+    app.data[id] = {fetchedAt: d.fetchedAt, elevation: d.elevation, byModel: d.byModel, hours: d.h.map(([t, ...v]) => Object.fromEntries([['t', t], ...COMPACT.map((k, i) => [k, v[i]])]))};
   }
 }
 function saveCache() {
-  writeStore(`${STORE}-forecasts-3`, Object.fromEntries(Object.entries(app.data).map(([id, d]) => [id, {fetchedAt: d.fetchedAt, elevation: d.elevation, h: d.hours.map(h => [h.t, ...COMPACT.map(k => h[k] ?? null)])}])));
+  writeStore(CACHE, Object.fromEntries(Object.entries(app.data).map(([id, d]) => [id, {fetchedAt: d.fetchedAt, elevation: d.elevation, byModel: d.byModel, h: d.hours.map(h => [h.t, ...COMPACT.map(k => h[k] ?? null)])}])));
 }
 const fresh = d => !!d && Date.now() - d.fetchedAt <= CONFIG.staleMs;
+/** One response per location, in order. */
+async function fetchEach(locs, opts) {
+  const raw = await fetchJSON(forecastURL(locs, opts)), list = Array.isArray(raw) ? raw : [raw];
+  if (list.length !== locs.length) throw new Error('Location count does not match the response');
+  return list;
+}
+/** The trend's models for several locations; null when they cannot load, which leaves the forecast itself untouched. */
+const fetchTrendModels = (locs, band = 'point') => fetchEach(locs, {hourly: SNOW_HOURLY, band, models: TREND_MODELS, pastDays: 0}).catch(e => { console.warn('trend models', e.message); return null; });
+/** The forecast plus byModel: each trend model's daily totals, for the trend and the model range. The forecast's own snow is not changed. */
+function withModels(d, raw) {
+  const series = raw && normalizeModels(raw, TREND_MODELS), today = localDate(d.fetchedAt);
+  if (!series || !Object.values(series).some(h => h && horizon(h))) return d;
+  const dates = Array.from({length: CONFIG.futureColumns}, (_, i) => shiftDate(today, i));
+  return {...d, byModel: {start: today, models: modelDays(series, dates)}};
+}
 async function loadGroup(group) {
   try {
-    const raw = await fetchJSON(forecastURL(group));
-    const list = Array.isArray(raw) ? raw : [raw];
-    if (list.length !== group.length) throw new Error('Location count does not match the response');
+    const [list, byModel] = await Promise.all([fetchEach(group), fetchTrendModels(group)]);
     const at = Date.now();
     group.forEach((loc, i) => {
-      try { app.data[loc.id] = normalizeForecast(list[i], {fetchedAt: at}); delete app.errors[loc.id]; }
+      try { app.data[loc.id] = withModels(normalizeForecast(list[i], {fetchedAt: at}), byModel?.[i]); delete app.errors[loc.id]; }
       catch (e) { app.errors[loc.id] = e.message; }
     });
   } catch (e) { group.forEach(l => { app.errors[l.id] = e.message; }); }
@@ -354,6 +394,7 @@ const GENERATED = [
     check(Array.isArray(v?.bounds) && v.bounds.length === 4 && ['past', 'snow', 'radar'].every(k => v[k] == null || (Array.isArray(v[k].frames ?? []) && (v[k].frames ?? []).every(isObj))) && (v.past?.points == null || isObj(v.past.points)), 'map manifest');
     app.hires = v;
   }],
+  ['history', 'forecast-history.json', v => { check(Array.isArray(v?.runs) && v.runs.every(r => isObj(r?.locations) && typeof r.start === 'string'), 'forecast history'); app.history = v; }],
   ['boards', 'boards.json', v => { check(isObj(v?.locations) && Object.values(v.locations).every(x => x === null || Array.isArray(x?.reports)), 'snow-board file'); app.boards = v; }],
   ['snowpack', 'snowpack-history.json', v => { check(isObj(v?.stations), 'snowpack history'); app.snowpack = v; }, false] // too large to keep a copy
 ];
@@ -560,7 +601,9 @@ function pastNote() {
   if (pastSource() === 'analysis') return `Past days: the NOAA National Snowfall Analysis (NOHRSC), radar and gauge water turned into snow and pulled toward observer reports, read at one 4 km cell per location (on the ski area for resorts), each the 24 h from 5 AM (6 AM in daylight time). An analysis, not a measurement.${esc(analysisStatus())}`;
   return 'Past days: Open-Meteo model output stitched from recent runs, not measurements.';
 }
+const modern = () => prefs.mode === 'modern';
 function renderHome() {
+  if (modern()) { modernHome($('view-home')); return; }
   const view = $('view-home'), cols = columns(), rows = sortRows(homeRows(cols));
   const summary = summaryMode(), dayCols = summary ? [] : cols, layout = summary ? 'summary' : 'days';
   // Keep the sideways scroll only within the same layout; a new layout opens on today (3.5).
@@ -636,7 +679,11 @@ async function loadDetail(loc, band) {
   const key = `${loc.id}:${band}`;
   if (!due(app.detail[key])) return;
   app.detail[key] = {...app.detail[key], loading: true};
-  try { app.detail[key] = {data: normalizeForecast(await fetchJSON(forecastURL([loc], {hourly: DETAIL_HOURLY, band})), {variant: band}), at: Date.now()}; }
+  try {
+    const [raw, byModel] = await Promise.all([fetchJSON(forecastURL([loc], {hourly: DETAIL_HOURLY, band})), fetchTrendModels([loc], band)]);
+    app.detail[key] = {data: withModels(normalizeForecast(raw, {variant: band}), byModel?.[0]), at: Date.now()};
+    if (band === 'point') { app.data[loc.id] = app.detail[key].data; delete app.errors[loc.id]; } // the same point, newer: one page, one number
+  }
   catch (e) { app.detail[key] = {...app.detail[key], loading: false, error: e.message, at: Date.now(), failed: true}; }
   if (app.route.view === 'resort' && app.route.id === loc.id) renderResort();
 }
@@ -644,7 +691,7 @@ async function loadModels(loc) {
   if (!due(app.models[loc.id])) return;
   app.models[loc.id] = {...app.models[loc.id], loading: true};
   try {
-    const raw = await fetchJSON(forecastURL([loc], {models: MODELS.map(m => m.id), pastDays: 1}));
+    const raw = await fetchJSON(forecastURL([loc], {hourly: SNOW_HOURLY, models: MODELS.map(m => m.id), pastDays: 1}));
     app.models[loc.id] = {series: normalizeModels(raw, MODELS.map(m => m.id)), at: Date.now()};
   } catch (e) { app.models[loc.id] = {series: app.models[loc.id]?.series, error: e.message, at: Date.now(), failed: true}; } // a failed refresh keeps the last good series
   if (app.route.view === 'resort' && app.route.id === loc.id) renderResort();
@@ -827,7 +874,7 @@ function avalancheHTML(loc) {
   const caveat = '<p class="note">Current bulletin for the surrounding backcountry, not a route assessment or a forecast for later days. Read the full CAIC forecast.</p>';
   const s = src('bulletins');
   if (!app.bulletins && !s.error) return '<div class="skeleton" style="height:140px" aria-label="Loading avalanche bulletin"></div>';
-  const matches = (app.bulletins || []).filter(f => containsPoint(f, [loc.lon, loc.lat]));
+  const [lat, lon] = forecastPoint(loc), matches = (app.bulletins || []).filter(f => containsPoint(f, [lon, lat])); // on the mountain: base towns can sit in the next zone, or in none
   if (matches.length !== 1) return `<p><span class="pill warn">${matches.length > 1 ? 'Boundary overlap' : 'Bulletin unavailable'}</span></p><p>${matches.length > 1 ? 'Several bulletin areas overlap this point, so no single rating is shown.' : s.error ? `The bulletin feed could not be loaded (${esc(s.error)}). Missing does not mean low danger.` : 'No CAIC zone matched this point. No rating is inferred.'}</p>${caveat}${external('https://avalanche.state.co.us/', 'Full CAIC forecast')}`;
   const p = matches[0].properties, {start, end, valid, level} = bulletinWindow(p), named = level > 0;
   const label = named ? `${['', 'Low', 'Moderate', 'Considerable', 'High', 'Extreme'][level]} (${level} of 5)` : valid ? 'No rating published' : 'Expired or unverified';
@@ -860,7 +907,18 @@ function renderResort() {
   const fav = prefs.favs.includes(loc.id), q5 = forecastQuality(d, localDate(), 5), ms = app.models[loc.id]?.series,
     spread = ms ? rangeSpread(MODELS.map(m => ms[m.id]), localDate(), RANGES) : [], depth = app.snotel[loc.snotel]?.SNWD?.filter(x => x.value !== null).at(-1);
   const bands = loc.base ? [['point', loc.sample ? 'Ski area' : 'Grid point'], ['base', `Base ${ft(loc.base)}`], ['mid', 'Mid'], ['summit', `Summit ${ft(loc.top)}`]] : [];
-  const keepY = window.scrollY, width = Math.min(1100, (view.querySelector('.chart-slot')?.clientWidth || Math.min(window.innerWidth - 60, 1100)) - 12);
+  const keepY = window.scrollY, done = () => {
+    if (app.route.rendered === loc.id + band) window.scrollTo(0, keepY);
+    app.route.rendered = loc.id + band;
+    loadDetail(loc, band); loadModels(loc); loadAvalanche();
+  };
+  if (modern()) {
+    $('winTitle').textContent = loc.name;
+    view.setAttribute('aria-labelledby', 'resortTitle');
+    modernResort(view, {loc, band, bands, det, d, cols, t, q5, depth, spread});
+    return done();
+  }
+  const width = Math.min(1100, (view.querySelector('.chart-slot')?.clientWidth || Math.min(window.innerWidth - 60, 1100)) - 12);
   $('winTitle').textContent = `${loc.name} - ALEC'S SNOW PAGE`;
   view.setAttribute('aria-labelledby', 'resortTitle');
   setHTML(view, `
@@ -871,6 +929,7 @@ function renderResort() {
     <div class="actions"><button type="button" class="btn ${fav ? 'on' : ''}" data-fav="${loc.id}" aria-pressed="${fav}">${icon('star', 'icon-sm')}${fav ? 'Favorite' : 'Add favorite'}</button>${loc.webcam ? `<a class="btn" href="${esc(loc.webcam)}" target="_blank" rel="noopener noreferrer">${icon('cam', 'icon-sm')}Webcams</a>` : ''}<button type="button" class="btn" data-action="share">${icon('link', 'icon-sm')}Copy link</button><a class="btn" href="#/map?focus=${loc.id}">${icon('map', 'icon-sm')}On 3D map</a>${loc.url ? external(loc.url, 'Official site', 'btn') : ''}</div>
   </div>
   <dl class="kpis"><div><dt>Past 10 days</dt><dd>${finite(t.past10) ? snow(t.past10) : '–'}</dd><span>${PAST_SHORT[pastSource()]}</span></div>${[t.next5, t.days5to10, t.days10to15].map((v, i) => `<div><dt>${i ? `Days ${rangeLabel(i)}` : 'Next 5 days'}</dt><dd>${finite(v) ? snow(v) : '–'}</dd><span>${esc(rangeDates(i))}, best match${spread[i]?.n >= 2 ? `. ${spread[i].n} models: median ${snow(spread[i].median)}, ${snow(spread[i].min)} to ${snow(spread[i].max)}` : ''}</span></div>`).join('')}<div><dt>Snow quality next 5 days</dt><dd>${q5 ? qual(q5.label) : '–'}</dd><span>${q5 ? `about ${Math.round(q5.ratio)}:1, estimate` : 'not enough snow to estimate'}${depth ? ` · depth now ${snow(depth.value * 2.54)}` : ''}</span></div></dl>
+  ${safe('The trend', () => trendHTML(loc))}
   ${bands.length ? `<div class="band-switch"><div class="segmented" role="group" aria-label="Forecast elevation">${bands.map(([v, l]) => `<button type="button" data-band="${v}" aria-pressed="${band === v}">${l}</button>`).join('')}</div><p class="note">${loc.sample ? 'Ski area is the center of the ski area at its own terrain height. ' : ''}Base, mid and summit re-run the same point at that elevation (Open-Meteo lapse-rate adjustment). They are not separate stations. The model comparison always uses ${loc.sample ? 'the ski-area point' : 'the grid point'}.</p></div>` : ''}
   ${win('Daily snowfall', safe('Daily snowfall', () => d ? dailyBars(loc, d, cols) : det?.error || app.errors[loc.id] ? `<div class="notice">The forecast could not load (${esc(det?.error || app.errors[loc.id])}). Nothing is substituted.</div>` : '<div class="skeleton" style="height:180px"></div>'), {iconName: 'table'})}
   ${win('Next 48 hours', safe('Next 48 hours', () => `<p class="panel-sub">Hourly snowfall, with the amount in each 6-hour block written underneath (${snowUnit()}); hover or tap a bar for temperature and gusts.</p>${det?.data ? hourlyStrip(det.data) : det?.error ? `<div class="notice">Hourly details could not load: ${esc(det.error)}.</div>` : '<div class="skeleton" style="height:110px"></div>'}`))}
@@ -880,9 +939,7 @@ function renderResort() {
   <div class="two-up">${win('Observed snowpack', safe('The station panel', () => stationHTML(loc)))}${win('Avalanche bulletin', safe('The avalanche panel', () => avalancheHTML(loc)))}</div>
   ${win('Nearest snow board', safe('The snow-board panel', () => boardHTML(loc)), {iconName: 'doc'})}
   <p class="note">Coordinates ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}${loc.sample ? ' (base area)' : ''}; Open-Meteo returned grid ${d?.lat?.toFixed(3) ?? '–'}, ${d?.lon?.toFixed(3) ?? '–'}.${loc.sample ? ` The forecast and the NOAA analysis are both read at ${loc.sample[0].toFixed(4)}, ${loc.sample[1].toFixed(4)}, the center of the ski area’s outline in OpenStreetMap.` : ''} Resort-reported snowfall and lift status live on the ${loc.url ? external(loc.url, 'official site') : 'operator’s site'}.</p>`);
-  if (app.route.rendered === loc.id + band) window.scrollTo(0, keepY);
-  app.route.rendered = loc.id + band;
-  loadDetail(loc, band); loadModels(loc); loadAvalanche();
+  done();
 }
 
 /* ============================== MAP ============================== */
@@ -1084,6 +1141,7 @@ function renderAbout() {
   <p>The Snowpack Power Rankings follow the <a href="https://www.wcc.nrcs.usda.gov/ftpref/support/states/CO/products/#state=co&element=wteq" target="_blank" rel="noopener noreferrer">NRCS Colorado snowpack products</a>. A scheduled job pulls every past daily snow water equivalent (SWE) reading for each station; the page then places today’s live reading among the readings for the same calendar date in every past water year, counting ties as half. 50th is a typical year for the date. At least 10 years of record are required, and bare ground on a date that is usually bare is not ranked, because it says nothing. Early in the season a few tenths of an inch move the percentile a lot. % of median is the NRCS median for the date.</p>
   <h2>Forecasts</h2>
   <p>From the free <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">Open-Meteo forecast API</a> (its best match) at each location’s coordinates, summed into calendar days in Colorado time, including the 23 and 25 hour days at daylight-saving changes. A day with any missing hour is shown as missing. For resorts the point is the center of the ski area (between base and summit, the same point as the NOAA analysis), not the base area: Open-Meteo moves each model’s temperature to the point’s terrain height, and at a base near 6,900 ft that can turn the same forecast water into rain. Each resort page can also re-run it at base and summit elevation. ${BEST_MATCH_ABOUT} One run of one model has little skill 5 to 15 days out, so the resort page also shows each model and their median for the same ranges; a far-range number that differs from other sites is usually a different model, not an error. Snow is each model’s forecast snow water times ${FORECAST_SNOW_RATIO}, the same fixed ratio for every model and the one the station estimate was checked with against snow boards; Open-Meteo’s own snowfall field uses 7:1 for most models, which reads about 30% lower for the same water. It is a model estimate, not a measurement.</p>
+  <p><b>The trend.</b> Every 6 hours the scheduled job saves the daily snow from ${TREND_MODELS.length} models (${TREND_MODELS.map(id => MODELS.find(m => m.id === id).name).join(', ')}) for every location. The trend is about those models; the forecast shown is still best match. The resort page compares their live average with the snapshot closest to 24 hours earlier (16 to 32 hours, since GitHub sometimes runs the job late), for the same five calendar dates and only the models that cover all five in both. A change under ${imperial() ? '0.5 in' : '1.3 cm'}, or under 10% of the total, is called steady. With no snapshot that old, it says so and shows no trend.</p>
   <h2>Snow quality</h2>
   <p>Quality is the snow-to-water ratio: Blower 17:1 or higher, Powder 13 to 17, Average 10 to 13, Heavy under 10. For past days it is measured at the SNOTEL station (depth gain divided by water gain, shown when the depth rose at least 2 in and the high was at or below ${SNOTEL_WATER_MAX_F}°F, since warmer water may include rain; on days where the water term set the estimate it would only repeat the assumed ratio, so none is shown). For forecast days it is an estimate: the forecast columns convert snow water at a fixed ${FORECAST_SNOW_RATIO}:1, and the site re-estimates the ratio from the warmest temperature between the 2 m point and 500 hPa using a Kuchera-style rule. It is a guide to light versus heavy snow, not a measurement.</p>
   <h2>Which model to trust</h2>
@@ -1135,15 +1193,26 @@ function rerender() {
   }
 }
 function effectiveTheme() { return prefs.theme || (darkQuery.matches ? 'dark' : 'light'); }
+/** Browser bar color on phones: the page's own background in Modern Mode, the values in index.html otherwise. */
+function applyMode() {
+  if (modern()) document.documentElement.dataset.mode = 'modern'; else delete document.documentElement.dataset.mode;
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) { m.dataset.classic ??= m.content; m.content = modern() ? (effectiveTheme() === 'dark' ? '#0c131b' : '#f4f7fa') : m.dataset.classic; }
+}
+function switchMode() {
+  prefs.mode = modern() ? 'classic' : 'modern'; persist(); applyPrefs(); rerender();
+  window.scrollTo(0, 0);
+  (modern() ? document.querySelector('.m-tools [data-mode-toggle]') : document.querySelector('.taskbar [data-mode-toggle]')).focus({preventScroll: true});
+}
 function applyPrefs() {
   if (prefs.theme) document.documentElement.dataset.theme = prefs.theme; else delete document.documentElement.dataset.theme;
+  applyMode();
   const anim = prefs.anim && !reduceMotion.matches;
   document.documentElement.classList.toggle('anim-on', anim);
   document.documentElement.classList.toggle('anim-off', !anim);
   $('themeButton').textContent = `Theme: ${effectiveTheme() === 'dark' ? 'High Contrast Black' : 'Windows Standard'}`;
   $('animButton').textContent = `Animations: ${prefs.anim ? 'ON' : 'OFF'}${reduceMotion.matches ? ' (system reduces motion)' : ''}`;
   document.querySelectorAll('[data-units-toggle]').forEach(b => {
-    const tray = b.closest('.tray'), short = imperial() ? 'in' : 'cm';
+    const tray = b.closest('.tray, .m-top'), short = imperial() ? 'in' : 'cm';
     b.textContent = tray ? short : `Units: ${imperial() ? 'inches' : 'centimeters'}`;
     if (tray) b.setAttribute('aria-label', `${short}, switch units`); // the accessible name starts with the visible text
   });
@@ -1190,7 +1259,9 @@ document.addEventListener('click', e => {
   else if (ds.mapview) { app.map.view3d = ds.mapview === '3d'; renderMap(); }
   else if (ds.action === 'refresh') { if (!app.busy) refresh(true); }
   else if (ds.action === 'share') share();
-  else if (t.id === 'themeButton') { prefs.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; persist(); applyPrefs(); }
+  else if ('modeToggle' in ds) switchMode();
+  else if (ds.range) { app.modernRange = +ds.range; app.sort = {key: ['next5', 'days5to10', 'days10to15'][app.modernRange], dir: -1}; rerender(); }
+  else if (t.id === 'themeButton' || 'themeToggle' in ds) { prefs.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; persist(); applyPrefs(); }
   else if (t.id === 'animButton') { prefs.anim = !prefs.anim; persist(); applyPrefs(); }
   else if (t.id === 'playSnow') togglePlay('snow');
   else if (t.id === 'playRadar') togglePlay('radar');
@@ -1233,6 +1304,8 @@ document.addEventListener('pointermove', e => {
   if (e.target.closest('.model-chart')) chartReadout(e);
   else if (e.target.closest('[data-tip]') && e.pointerType === 'mouse') showTip(e.clientX, e.clientY, e.target.closest('[data-tip]').dataset.tip);
 });
+document.addEventListener('focusin', e => { const t = e.target.closest('a[data-tip]'); if (t?.matches(':focus-visible')) { const r = t.getBoundingClientRect(); showTip(r.left + r.width / 2, r.top, t.dataset.tip); } });
+document.addEventListener('focusout', hideTip);
 document.addEventListener('scroll', hideTip, {passive: true, capture: true});
 for (const ev of ['wheel', 'pointerdown', 'keydown']) document.addEventListener(ev, e => { const sc = e.target.closest?.('.matrix-scroll'); if (sc) sc.dataset.manual = '1'; }, {passive: true, capture: true});
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
@@ -1253,6 +1326,8 @@ window.addEventListener('online', retryFailed);
 // Console and automated-check surface.
 window.Powcast = {app, prefs, LOCS, MODELS, totals, refresh, mapOptions};
 
+initModern({app, prefs, RANGES, BEST_MATCH_ABOUT, PAST_NAMES, TREND_WORDS, icon, imperial, snowUnit, snow, cellSnow, temp, speed, ft, fmt, qual, external, safe, setHTML, fresh, oneInch, columns, homeRows, sortRows,
+  dailyFor, rangeDates, pastSource, trendFor, trendDetail, stormFacts, stormWatchHTML, seasonHTML, powerHTML, sixHourBlocks, modelChart, modelTable, scoreboardHTML, dayTable, stationHTML, avalancheHTML, boardHTML});
 initChrome();
 restoreCache();
 applyPrefs();

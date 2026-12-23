@@ -269,6 +269,9 @@ input[type="search"], input[type="text"], textarea { border: 0; background: var(
 .kpis dd { font: 400 1.6rem/1.1 var(--display); letter-spacing: 0.02em; }
 .kpis span { font-size: 11px; color: var(--dim); }
 .band-switch { margin-bottom: 12px; }
+.trend { margin-bottom: 12px; padding: 7px 10px; background: var(--field); border: 1px solid var(--lo); }
+.trend b { margin-right: 6px; }
+.trend.up b { color: var(--good); } .trend.down b { color: var(--bad); }
 .panel-sub { color: var(--muted); margin-bottom: 8px; }
 .note { font-size: 11px; color: var(--muted); margin-top: 8px; max-width: 110ch; text-wrap: pretty; }
 .two-up { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
@@ -546,6 +549,8 @@ figcaption { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 11px; col
   .tasks a { padding: 0 6px; font-size: 11px; }
   .tasks a .icon { display: none; }
   .tray .opt { display: none; }
+  .modern-start { padding: 0 6px; font-size: 11px; }
+  .modern-start .icon { display: none; }
   .layer-list { grid-template-columns: 1fr; }
   .timebar { left: 4px; right: 4px; bottom: 4px; padding: 4px 6px 3px; }
   .tb-name { width: 38px; font-size: 11px; }
